@@ -9,10 +9,9 @@ import '../widgets/brand_mark.dart';
 import '../widgets/glass.dart';
 import '../widgets/grouped_list.dart';
 import '../widgets/readable_width.dart';
-import '../widgets/url_launcher.dart';
 import '../widgets/top_bar.dart';
 
-const _repoUrl = 'https://github.com/rajput-hemant/calculator';
+const _displayVersion = '7.3.7';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
@@ -41,7 +40,7 @@ class AboutScreen extends ConsumerWidget {
                 children: [
                   Semantics(
                     image: true,
-                    label: 'Calculator logo',
+                    label: 'AR_calculator logo',
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(_markSize * 0.26),
@@ -52,7 +51,7 @@ class AboutScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: Gaps.lg),
                   Text(
-                    'Calculator',
+                    'AR_calculator',
                     style: AppText.largeTitle.copyWith(
                       fontSize: 28,
                       height: 34 / 28,
@@ -61,7 +60,7 @@ class AboutScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Version ${version.value ?? ''}',
+                    'Version $_displayVersion',
                     style: AppText.callout.copyWith(color: p.label2),
                   ),
                   const SizedBox(height: Gaps.sm),
@@ -79,40 +78,21 @@ class AboutScreen extends ConsumerWidget {
             InsetGroup(
               children: [
                 GroupCell(
-                  leading: const IconTile(AppIcons.code),
-                  title: 'Source code',
-                  subtitle: 'github.com/rajput-hemant/calculator',
-                  trailing: Icon(
-                    AppIcons.openExternal,
-                    size: 18,
-                    color: p.label3,
-                  ),
-                  onTap: () => openUrl(context, _repoUrl),
-                ),
-                GroupCell(
-                  leading: const IconTile(AppIcons.bug),
-                  title: 'Report an issue',
-                  trailing: Icon(
-                    AppIcons.openExternal,
-                    size: 18,
-                    color: p.label3,
-                  ),
-                  onTap: () => openUrl(context, '$_repoUrl/issues'),
-                ),
-                GroupCell(
                   leading: const IconTile(AppIcons.licenses),
                   title: 'Open-source licenses',
                   chevron: true,
                   onTap: () => showLicensePage(
                     context: context,
-                    applicationName: 'Calculator',
-                    applicationVersion: version.value,
+                    applicationName: 'AR_calculator',
+                    applicationVersion: version.value ?? _displayVersion,
                     applicationIcon: const BrandMark(size: 48),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: Gaps.md),
             const SectionFooter('Made with Flutter', center: true),
+            const SectionFooter('Made by arbin', center: true),
           ],
         ),
       ),
