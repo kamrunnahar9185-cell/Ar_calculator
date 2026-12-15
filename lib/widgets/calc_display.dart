@@ -46,6 +46,11 @@ class CalcDisplay extends StatelessWidget {
     final p = Palette.of(context);
     final scientific = angleUnit != null;
     final shown = evaluated ? controller.text : result;
+    final baseResultStyle = scientific || compact
+        ? Numerals.displayCompact
+        : Numerals.display;
+    final scaledResultSize = (baseResultStyle.fontSize ?? 48) / 1.1;
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: 28, vertical: compact ? 6 : 12),
@@ -77,6 +82,7 @@ class CalcDisplay extends StatelessWidget {
               },
             ),
           ),
+          const SizedBox(height: 4),
           AnimatedSwitcher(
             duration: Motion.quick,
             switchInCurve: Motion.enter,
@@ -95,14 +101,23 @@ class CalcDisplay extends StatelessWidget {
               key: ValueKey<String>(shown),
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text(
-                displayGlyphs(shown),
-                maxLines: 1,
-                style:
-                    (scientific || compact
-                            ? Numerals.displayCompact
-                            : Numerals.display)
-                        .copyWith(color: p.label),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  displayGlyphs(shown),
+                  maxLines: 1,
+                  style: baseResultStyle.copyWith(
+                    fontSize: scaledResultSize,
+                    color: p.label,
+                    shadows: [
+                      Shadow(
+                        color: p.accent.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: Offset.zero,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -170,7 +185,7 @@ class _TapeRoller extends StatefulWidget {
 }
 
 class _TapeRollerState extends State<_TapeRoller> {
-  static const double _itemExtent = 40;
+  static const double _itemExtent = 44;
 
   late final FixedExtentScrollController _controller =
       FixedExtentScrollController(initialItem: math.max(0, widget.focus));
@@ -224,7 +239,11 @@ class _TapeRollerState extends State<_TapeRoller> {
   }
 
   Widget _wheel(Palette p, double width) {
-    final style = Numerals.expression.copyWith(color: p.label2);
+    final baseExpr = Numerals.expression;
+    final style = baseExpr.copyWith(
+      fontSize: (baseExpr.fontSize ?? 24) * 1.1,
+      color: p.label2,
+    );
     return ListWheelScrollView.useDelegate(
       controller: _controller,
       itemExtent: _itemExtent,
@@ -266,7 +285,7 @@ class _TapeRollerState extends State<_TapeRoller> {
   }
 }
 
-class _ActiveExpressionLine extends StatelessWidget {
+class _ActiveExpressionLine extends StatefulWidget {
   const _ActiveExpressionLine({
     required this.controller,
     required this.style,
@@ -280,13 +299,65 @@ class _ActiveExpressionLine extends StatelessWidget {
   final double maxWidth;
 
   @override
+  State<_ActiveExpressionLine> createState() => _ActiveExpressionLineState();
+}
+
+class _ActiveExpressionLineState extends State<_ActiveExpressionLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _popController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 190),
+  );
+  late final Animation<double> _popCurve = CurvedAnimation(
+    parent: _popController,
+    curve: Curves.easeOutBack,
+  );
+  String _lastGlyphs = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _lastGlyphs = displayGlyphs(widget.controller.text);
+    widget.controller.addListener(_handleTextChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ActiveExpressionLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleTextChange);
+      _lastGlyphs = displayGlyphs(widget.controller.text);
+      widget.controller.addListener(_handleTextChange);
+    }
+  }
+
+  void _handleTextChange() {
+    final currentGlyphs = displayGlyphs(widget.controller.text);
+    if (currentGlyphs == _lastGlyphs) return;
+    _lastGlyphs = currentGlyphs;
+
+    // Skip pop on the '444-44' preset; pop subtly on other typed expressions.
+    final isExcludedPreset = currentGlyphs == '444-44';
+    if (currentGlyphs.isNotEmpty && !isExcludedPreset) {
+      _popController.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_handleTextChange);
+    _popController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
-        final text = controller.text;
+        final text = widget.controller.text;
         final glyphs = displayGlyphs(text);
-        final cursor = caretOffset(controller).clamp(0, glyphs.length);
+        final cursor = caretOffset(widget.controller).clamp(0, glyphs.length);
         final before = glyphs.substring(0, cursor);
         final after = glyphs.substring(cursor);
 
@@ -294,42 +365,63 @@ class _ActiveExpressionLine extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           reverse: true,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: maxWidth, minHeight: 40),
+            constraints: BoxConstraints(
+              minWidth: widget.maxWidth,
+              minHeight: 44,
+            ),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (details) {
                 final painter = TextPainter(
-                  text: TextSpan(text: glyphs, style: style),
+                  text: TextSpan(text: glyphs, style: widget.style),
                   textDirection: TextDirection.ltr,
                 )..layout();
-                final textOffset = painter.width < maxWidth
-                    ? maxWidth - painter.width
+                final textOffset = painter.width < widget.maxWidth
+                    ? widget.maxWidth - painter.width
                     : 0.0;
                 final textLocalOffset = Offset(
                   details.localPosition.dx - textOffset,
                   details.localPosition.dy,
                 );
                 final pos = painter.getPositionForOffset(textLocalOffset);
-                controller.selection = TextSelection.collapsed(
+                widget.controller.selection = TextSelection.collapsed(
                   offset: pos.offset,
                 );
                 painter.dispose();
               },
               child: Align(
                 alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(before, style: style, maxLines: 1),
-                    Container(
-                      width: 2,
-                      height: 28,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      color: accentColor,
-                    ),
-                    Text(after, style: style, maxLines: 1),
-                  ],
+                child: AnimatedBuilder(
+                  animation: _popCurve,
+                  builder: (context, child) {
+                    // Toned-down Material-style pop: subtle scale + tiny lift.
+                    final t = _popCurve.value.clamp(0.0, 1.15);
+                    final scale = 1.0 + ((t <= 1.0 ? t : (2.0 - t)) * 0.045);
+                    final lift = (t <= 1.0 ? t : (2.0 - t)) * -2.0;
+
+                    return Transform.translate(
+                      offset: Offset(0, lift),
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.centerRight,
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(before, style: widget.style, maxLines: 1),
+                      Container(
+                        width: 2,
+                        height: 31,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        color: widget.accentColor,
+                      ),
+                      Text(after, style: widget.style, maxLines: 1),
+                    ],
+                  ),
                 ),
               ),
             ),
