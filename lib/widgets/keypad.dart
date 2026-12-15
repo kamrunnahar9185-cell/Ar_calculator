@@ -22,6 +22,30 @@ final _trailingOperators = RegExp(r'[+\-x/^]+$');
 final _signable = RegExp(r'[x/^]$');
 final _notNumber = RegExp(r'[^\d.]');
 
+class _ClampedDoubleAnimation extends Animation<double>
+    with AnimationLazyListenerMixin {
+  _ClampedDoubleAnimation(this._parent, {this.min = 0.0, this.max = 1.0});
+
+  final Animation<double> _parent;
+  final double min;
+  final double max;
+
+  @override
+  void addListener(VoidCallback listener) => _parent.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _parent.removeListener(listener);
+
+  @override
+  AnimationStatus get status => _parent.status;
+
+  @override
+  double get value => _parent.value.clamp(min, max);
+
+  @override
+  String toString() => '_ClampedDoubleAnimation(${value.toStringAsFixed(3)})';
+}
+
 class Keypad extends ConsumerStatefulWidget {
   const Keypad({
     super.key,
@@ -434,10 +458,11 @@ class _KeypadState extends ConsumerState<Keypad> {
                   ],
                 ),
                 transitionBuilder: (child, animation) {
+                  final safeAnimation = _ClampedDoubleAnimation(animation);
                   final bounceScale = Tween<double>(begin: 0.92, end: 1.0)
                       .animate(
                         CurvedAnimation(
-                          parent: animation,
+                          parent: safeAnimation,
                           curve: Curves.easeOutBack,
                         ),
                       );
@@ -446,13 +471,13 @@ class _KeypadState extends ConsumerState<Keypad> {
                     end: Offset.zero,
                   ).animate(
                     CurvedAnimation(
-                      parent: animation,
+                      parent: safeAnimation,
                       curve: Curves.easeOutBack,
                     ),
                   );
 
                   return FadeTransition(
-                    opacity: animation,
+                    opacity: safeAnimation,
                     child: SlideTransition(
                       position: slideUp,
                       child: ScaleTransition(
