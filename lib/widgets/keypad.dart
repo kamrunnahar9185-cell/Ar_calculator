@@ -1,3 +1,5 @@
+// ignore_for_file: use_full_macro_elements
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
