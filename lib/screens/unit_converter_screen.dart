@@ -53,6 +53,13 @@ class UnitConverterScreen extends StatefulWidget {
 
 class _UnitConverterScreenState extends State<UnitConverterScreen> {
   String _query = '';
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void _open(_Category category) {
     if (category.isCurrency) {
@@ -91,6 +98,7 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
         child: Stack(
           children: [
             ListView(
+              controller: _scrollController,
               padding: EdgeInsets.only(
                 top: Tokens.topBarInset(context),
                 bottom: Gaps.sm + Tokens.control + Gaps.sm + safeBottom,
@@ -110,12 +118,16 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
                   InsetGroup(
                     children: [
                       for (final category in visible)
-                        GroupCell(
-                          title: category.label,
-                          leading: IconTile(category.icon),
-                          trailing: Text(category.count),
-                          chevron: true,
-                          onTap: () => _open(category),
+                        _ScrollFadePopItem(
+                          key: ValueKey(category.units),
+                          scrollController: _scrollController,
+                          child: GroupCell(
+                            title: category.label,
+                            leading: IconTile(category.icon),
+                            trailing: Text(category.count),
+                            chevron: true,
+                            onTap: () => _open(category),
+                          ),
                         ),
                     ],
                   ),
@@ -155,6 +167,108 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScrollFadePopItem extends StatefulWidget {
+  const _ScrollFadePopItem({
+    super.key,
+    required this.scrollController,
+    required this.child,
+  });
+
+  final ScrollController scrollController;
+  final Widget child;
+
+  @override
+  State<_ScrollFadePopItem> createState() => _ScrollFadePopItemState();
+}
+
+class _ScrollFadePopItemState extends State<_ScrollFadePopItem> {
+  double _visibility = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scrollController.addListener(_updateVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateVisibility());
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScrollFadePopItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController.removeListener(_updateVisibility);
+      widget.scrollController.addListener(_updateVisibility);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateVisibility());
+  }
+
+  @override
+  void dispose() {
+    widget.scrollController.removeListener(_updateVisibility);
+    super.dispose();
+  }
+
+  void _updateVisibility() {
+    if (!mounted) return;
+    final itemBox = context.findRenderObject() as RenderBox?;
+    if (itemBox == null || !itemBox.attached || !itemBox.hasSize) return;
+
+    final scrollable = Scrollable.maybeOf(context);
+    final viewportBox =
+        scrollable?.context.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return;
+    }
+
+    final itemTop = itemBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
+    final itemHeight = itemBox.size.height;
+    final viewportHeight = viewportBox.size.height;
+
+    const edgeFadeZone = 72.0;
+
+    double topFactor = 1.0;
+    if (itemTop < edgeFadeZone) {
+      topFactor =
+          ((itemTop + itemHeight * 0.4) / (edgeFadeZone + itemHeight * 0.4))
+              .clamp(0.0, 1.0);
+    }
+
+    double bottomFactor = 1.0;
+    final itemBottom = itemTop + itemHeight;
+    final bottomThreshold = viewportHeight - edgeFadeZone;
+    if (itemBottom > bottomThreshold) {
+      bottomFactor =
+          ((viewportHeight - itemTop + itemHeight * 0.4) /
+                  (edgeFadeZone + itemHeight * 0.4))
+              .clamp(0.0, 1.0);
+    }
+
+    final next = Curves.easeOutCubic.transform(
+      math.min(topFactor, bottomFactor),
+    );
+
+    if ((next - _visibility).abs() > 0.01) {
+      setState(() => _visibility = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = 0.95 + (0.05 * _visibility);
+    final dy = (1.0 - _visibility) * 10.0;
+
+    return Opacity(
+      opacity: _visibility.clamp(0.15, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, dy),
+        child: Transform.scale(
+          scale: scale,
+          child: widget.child,
         ),
       ),
     );
