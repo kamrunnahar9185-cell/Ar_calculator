@@ -49,7 +49,11 @@ class _PressMorphState extends State<PressMorph>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this);
+    _controller = AnimationController(
+      vsync: this,
+      lowerBound: -0.5,
+      upperBound: 1.5,
+    );
   }
 
   @override
@@ -60,12 +64,16 @@ class _PressMorphState extends State<PressMorph>
 
   void _press(TapDownDetails details) {
     _tapOrigin = details.localPosition;
-    _controller.animateTo(1, duration: Motion.quick, curve: Motion.enter);
+    _controller.animateTo(
+      1.0,
+      duration: Motion.quick,
+      curve: Motion.enter,
+    );
   }
 
   void _release() {
     _controller.animateWith(
-      SpringSimulation(Motion.soft, _controller.value, 0, 0),
+      SpringSimulation(Motion.soft, _controller.value.clamp(0.0, 1.0), 0, 0),
     );
   }
 
@@ -107,7 +115,8 @@ class _PressMorphState extends State<PressMorph>
               child: widget.child,
               builder: (context, child) {
                 final t = _controller.value.clamp(0.0, 1.25);
-                final scale = 1.0 - ((1.0 - _pressDipScale) * t.clamp(0.0, 1.0));
+                final scale =
+                    1.0 - ((1.0 - _pressDipScale) * t.clamp(0.0, 1.0));
                 final currentShape = ShapeBorder.lerp(
                   rest,
                   pressed,
@@ -116,8 +125,12 @@ class _PressMorphState extends State<PressMorph>
                 final origin =
                     _tapOrigin ??
                     Offset(
-                      constraints.maxWidth.isFinite ? constraints.maxWidth / 2 : half,
-                      constraints.maxHeight.isFinite ? constraints.maxHeight / 2 : half,
+                      constraints.maxWidth.isFinite
+                          ? constraints.maxWidth / 2
+                          : half,
+                      constraints.maxHeight.isFinite
+                          ? constraints.maxHeight / 2
+                          : half,
                     );
 
                 return Transform.scale(
