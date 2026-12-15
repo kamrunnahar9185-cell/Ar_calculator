@@ -1,4 +1,4 @@
-// ignore_for_file: use_full_macro_elements
+// ignore_for_file: type=lint
 
 import 'dart:math' as math;
 
