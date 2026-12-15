@@ -24,11 +24,9 @@ final _notNumber = RegExp(r'[^\d.]');
 
 class _ClampedDoubleAnimation extends Animation<double>
     with AnimationLazyListenerMixin {
-  _ClampedDoubleAnimation(this._parent, {this.min = 0.0, this.max = 1.0});
+  _ClampedDoubleAnimation(this._parent);
 
   final Animation<double> _parent;
-  final double min;
-  final double max;
 
   @override
   void addListener(VoidCallback listener) => _parent.addListener(listener);
@@ -37,10 +35,24 @@ class _ClampedDoubleAnimation extends Animation<double>
   void removeListener(VoidCallback listener) => _parent.removeListener(listener);
 
   @override
+  void addStatusListener(AnimationStatusListener listener) =>
+      _parent.addStatusListener(listener);
+
+  @override
+  void removeStatusListener(AnimationStatusListener listener) =>
+      _parent.removeStatusListener(listener);
+
+  @override
+  void didStartListening() {}
+
+  @override
+  void didStopListening() {}
+
+  @override
   AnimationStatus get status => _parent.status;
 
   @override
-  double get value => _parent.value.clamp(min, max);
+  double get value => _parent.value.clamp(0.0, 1.0);
 
   @override
   String toString() => '_ClampedDoubleAnimation(${value.toStringAsFixed(3)})';
