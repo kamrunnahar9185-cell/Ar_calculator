@@ -1,10 +1,16 @@
-name: Release
+Name: Release
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (e.g. v0.3.4)'
+        required: true
+        default: 'v0.3.4'
+        type: string
 
 permissions:
   contents: write
@@ -69,12 +75,18 @@ jobs:
         run: flutter build apk --release --split-per-abi
 
       - name: Package and rename release artifacts
+        id: package
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          if [ "$TAG" = "$GITHUB_REF" ] || [ -z "$TAG" ]; then
-            VERSION=$(grep '^version:' pubspec.yaml | head -n 1 | sed 's/version: //' | sed 's/+.*//' | tr -d ' \r\n')
-            TAG="v${VERSION}"
+          if [ -n "${{ inputs.tag_name }}" ]; then
+            TAG="${{ inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [ "$TAG" = "$GITHUB_REF" ] || [ -z "$TAG" ]; then
+              VERSION=$(grep '^version:' pubspec.yaml | head -n 1 | sed 's/version: //' | sed 's/+.*//' | tr -d ' \r\n')
+              TAG="v${VERSION}"
+            fi
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Packaging artifacts for tag: ${TAG}"
           mkdir -p release-apks
           cp build/app/outputs/flutter-apk/app-release.apk release-apks/Calculator-${TAG}-universal-release.apk
@@ -86,7 +98,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.package.outputs.tag }}
           files: release-apks/*.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          
