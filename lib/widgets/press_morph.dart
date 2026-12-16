@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../provider/preferences_provider.dart';
+import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
-/// A key surface that darkens, morphs toward a rounded square, pops slightly,
-/// and blooms a bubble from the touch point while pressed, then springs back.
+/// A key surface that morphs, lights up from the touch point with a lighter
+/// accent glow, and pops with a noticeable spring bounce on release.
 class PressMorph extends StatefulWidget {
   const PressMorph({
     super.key,
@@ -39,9 +40,17 @@ class _PressMorphState extends State<PressMorph>
   static const double _roundedRadius = 19;
   static const double _squircleScale = 1.5;
 
-  // Pop / scale tuning: slight press-down dip, springy pop back on release.
-  static const double _pressDipScale = 0.94;
-  static const double _bubbleMaxScale = 1.15;
+  // Noticeable dip on press, and a springy rebound past 1.0 on release.
+  static const double _pressDipScale = 0.91;
+  static const double _releaseBounceAmount = 0.11;
+  static const double _bubbleMaxScale = 1.25;
+
+  // Bouncier spring curve for the release rebound.
+  static const SpringDescription _bouncySpring = SpringDescription(
+    mass: 0.85,
+    stiffness: 260,
+    damping: 11.5,
+  );
 
   late final AnimationController _controller;
   Offset? _tapOrigin;
@@ -49,11 +58,7 @@ class _PressMorphState extends State<PressMorph>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      lowerBound: -0.5,
-      upperBound: 1.5,
-    );
+    _controller = AnimationController.unbounded(vsync: this, value: 0.0);
   }
 
   @override
@@ -72,8 +77,9 @@ class _PressMorphState extends State<PressMorph>
   }
 
   void _release() {
+    final startValue = _controller.value.clamp(-0.4, 1.4);
     _controller.animateWith(
-      SpringSimulation(Motion.soft, _controller.value.clamp(0.0, 1.0), 0, 0),
+      SpringSimulation(_bouncySpring, startValue, 0.0, -2.4),
     );
   }
 
@@ -87,6 +93,17 @@ class _PressMorphState extends State<PressMorph>
 
   @override
   Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Lighter accent tint: lifted toward light so it glows softly rather than
+    // looking like a heavy/solid accent block or plain white/gray.
+    final lightAccent = Color.lerp(
+      palette.accent,
+      Colors.white,
+      isDark ? 0.45 : 0.36,
+    )!;
+
     return Semantics(
       button: true,
       label: widget.label,
@@ -114,14 +131,30 @@ class _PressMorphState extends State<PressMorph>
               animation: _controller,
               child: widget.child,
               builder: (context, child) {
-                final t = _controller.value.clamp(0.0, 1.25);
+                final raw = _controller.value;
+                final pressProgress = raw.clamp(0.0, 1.0);
+
+                // When `raw` dips below 0 during the spring rebound, the key
+                // visibly bounces slightly larger than 1.0 before settling back.
+                final reboundOvershoot = raw < 0.0
+                    ? ((-raw).clamp(0.0, 0.6) * _releaseBounceAmount)
+                    : 0.0;
                 final scale =
-                    1.0 - ((1.0 - _pressDipScale) * t.clamp(0.0, 1.0));
+                    1.0 -
+                    ((1.0 - _pressDipScale) * pressProgress) +
+                    reboundOvershoot;
+
+                // Light-up intensity stays strong through press and lingers
+                // softly during the bounce-back.
+                final lightStrength = (pressProgress + (reboundOvershoot * 4.5))
+                    .clamp(0.0, 1.0);
+
                 final currentShape = ShapeBorder.lerp(
                   rest,
                   pressed,
-                  t.clamp(0.0, 1.0),
+                  pressProgress,
                 )!;
+
                 final origin =
                     _tapOrigin ??
                     Offset(
@@ -133,28 +166,60 @@ class _PressMorphState extends State<PressMorph>
                           : half,
                     );
 
+                final baseSurface = Color.lerp(
+                  widget.color,
+                  widget.pressColor,
+                  pressProgress,
+                )!;
+
+                final surfaceColor = Color.lerp(
+                  baseSurface,
+                  lightAccent,
+                  lightStrength * (isDark ? 0.24 : 0.18),
+                )!;
+
+                final combinedShadows = <BoxShadow>[
+                  ...widget.shadows,
+                  if (lightStrength > 0.01)
+                    BoxShadow(
+                      color: lightAccent.withValues(
+                        alpha: lightStrength * (isDark ? 0.34 : 0.24),
+                      ),
+                      blurRadius: 14 * lightStrength,
+                      spreadRadius: 1.2 * lightStrength,
+                      offset: const Offset(0, 2),
+                    ),
+                ];
+
+                final glowBorderSide = lightStrength > 0.02
+                    ? BorderSide(
+                        color: lightAccent.withValues(
+                          alpha: lightStrength * (isDark ? 0.52 : 0.40),
+                        ),
+                        width: 1.2,
+                      )
+                    : BorderSide.none;
+
                 return Transform.scale(
                   scale: scale,
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
-                      color: Color.lerp(
-                        widget.color,
-                        widget.pressColor,
-                        t.clamp(0.0, 1.0),
-                      ),
-                      shape: currentShape,
-                      shadows: widget.shadows,
+                      color: surfaceColor,
+                      shape: _withSide(currentShape, glowBorderSide),
+                      shadows: combinedShadows,
                     ),
                     child: ClipPath(
                       clipper: _ShapeBorderClipper(currentShape),
                       child: CustomPaint(
                         foregroundPainter: _BubblePainter(
                           origin: origin,
-                          progress: t,
+                          progress: lightStrength,
                           maxRadius: side * _bubbleMaxScale,
-                          color: Colors.white.withValues(
-                            alpha: (0.28 * (1.0 - (t.clamp(0.0, 1.0) * 0.65)))
-                                .clamp(0.0, 1.0),
+                          innerColor: lightAccent.withValues(
+                            alpha: lightStrength * (isDark ? 0.36 : 0.28),
+                          ),
+                          outerColor: lightAccent.withValues(
+                            alpha: lightStrength * (isDark ? 0.12 : 0.08),
                           ),
                         ),
                         child: child,
@@ -168,6 +233,17 @@ class _PressMorphState extends State<PressMorph>
         ),
       ),
     );
+  }
+
+  static ShapeBorder _withSide(ShapeBorder shape, BorderSide side) {
+    if (side == BorderSide.none) return shape;
+    if (shape is RoundedSuperellipseBorder) {
+      return shape.copyWith(side: side);
+    }
+    if (shape is RoundedRectangleBorder) {
+      return shape.copyWith(side: side);
+    }
+    return shape;
   }
 }
 
@@ -189,21 +265,31 @@ class _BubblePainter extends CustomPainter {
     required this.origin,
     required this.progress,
     required this.maxRadius,
-    required this.color,
+    required this.innerColor,
+    required this.outerColor,
   });
 
   final Offset origin;
   final double progress;
   final double maxRadius;
-  final Color color;
+  final Color innerColor;
+  final Color outerColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (progress <= 0.001) return;
+    final radius = (maxRadius * progress.clamp(0.0, 1.2)).clamp(1.0, double.infinity);
+    final rect = Rect.fromCircle(center: origin, radius: radius);
     final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(origin, maxRadius * progress.clamp(0.0, 1.15), paint);
+      ..shader = RadialGradient(
+        colors: [
+          innerColor,
+          outerColor,
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(rect);
+    canvas.drawCircle(origin, radius, paint);
   }
 
   @override
@@ -211,5 +297,6 @@ class _BubblePainter extends CustomPainter {
       oldDelegate.origin != origin ||
       oldDelegate.progress != progress ||
       oldDelegate.maxRadius != maxRadius ||
-      oldDelegate.color != color;
+      oldDelegate.innerColor != innerColor ||
+      oldDelegate.outerColor != outerColor;
 }
