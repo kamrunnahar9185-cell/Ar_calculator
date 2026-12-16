@@ -13,7 +13,7 @@ void main() {
   setUp(() {
     PackageInfo.setMockInitialValues(
       appName: 'Calculator',
-      packageName: 'com.capybara.calculator',
+      packageName: 'com.Ar_calculator',
       version: '9.9.9',
       buildNumber: '42',
       buildSignature: '',
@@ -75,14 +75,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    final selected = find.byWidgetPredicate(
+    final selectedAccents = find.byWidgetPredicate(
       (w) =>
           w is Semantics &&
-          w.properties.button == true &&
+          (w.properties.label?.startsWith('Accent colour ') ?? false) &&
           w.properties.selected == true,
     );
-    // 1 from Theme PillSegmented + 1 from Shape PillSegmented = 2 (no accent preset selected)
-    expect(selected, findsNWidgets(2));
+    expect(selectedAccents, findsNothing);
   });
 
   testWidgets('accent selection stays square and centered on a narrow screen', (
