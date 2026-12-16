@@ -8,8 +8,29 @@ import '../theme/app_shapes.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
-/// Segmented control: capsule/shaped track with a smooth gliding thumb.
-/// The track is 40 dp tall; each segment's touch area is the full 48 dp row.
+/// Custom subtle bounce curve so the thumb settles with a light spring kiss
+/// without feeling wild or jittery.
+class _SubtleBounceCurve extends Curve {
+  const _SubtleBounceCurve({this.overshoot = 1.14});
+
+  final double overshoot;
+
+  @override
+  double transformInternal(double t) {
+    // Smooth cubic ease-out up to ~0.78, then a gentle damped rebound.
+    if (t < 0.78) {
+      final u = t / 0.78;
+      final eased = 1.0 - math.pow(1.0 - u, 3).toDouble();
+      return eased * overshoot;
+    }
+    final v = (t - 0.78) / 0.22;
+    final rebound = 1.0 - math.sin(v * math.pi * 0.5);
+    return 1.0 + (overshoot - 1.0) * rebound;
+  }
+}
+
+/// Segmented control: capsule/shaped track with a smooth gliding thumb,
+/// lighter accent-tinted glow, and a subtle bounce on arrival.
 class PillSegmented<T> extends StatefulWidget {
   const PillSegmented({
     super.key,
@@ -29,9 +50,11 @@ class PillSegmented<T> extends StatefulWidget {
 
 class _PillSegmentedState<T> extends State<PillSegmented<T>>
     with SingleTickerProviderStateMixin {
+  static const Curve _glideCurve = _SubtleBounceCurve(overshoot: 1.12);
+
   late final AnimationController _glideController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 300),
+    duration: const Duration(milliseconds: 380),
   );
 
   late Animation<double> _indexCurve;
@@ -75,12 +98,17 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
       return;
     }
 
-    final durationMs = (240 + (distance - 1).clamp(0.0, 3.0) * 60 + extraMillis)
+    final durationMs = (320 + (distance - 1).clamp(0.0, 3.0) * 65 + extraMillis)
         .round();
     _glideController.duration = Duration(milliseconds: durationMs);
-    _indexCurve = CurvedAnimation(
-      parent: _glideController,
-      curve: Curves.easeOutCubic,
+    _indexCurve = Tween<double>(
+      begin: _fromIndexPos,
+      end: _toIndexPos,
+    ).animate(
+      CurvedAnimation(
+        parent: _glideController,
+        curve: _glideCurve,
+      ),
     );
     _glideController.forward(from: 0.0);
   }
@@ -134,8 +162,32 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
 
     _indexFor(widget.selected);
     final shapes = AppShapes.of(context);
-    final activePos = _currentIndexPos().clamp(0.0, (count - 1).toDouble());
-    final highlightedIndex = activePos.round().clamp(0, count - 1);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Lighter accent tint: lifts the active accent toward soft light/pastel
+    // so it glows lightly instead of hitting like a solid/heavy accent block.
+    final baseAccent = p.accent;
+    final lightAccentTint = Color.lerp(
+      baseAccent,
+      Colors.white,
+      isDark ? 0.42 : 0.34,
+    )!;
+    final softAccentGlow = lightAccentTint.withValues(
+      alpha: isDark ? 0.24 : 0.18,
+    );
+    final rimAccentTint = lightAccentTint.withValues(
+      alpha: isDark ? 0.45 : 0.35,
+    );
+
+    final rawPos = _currentIndexPos();
+    final clampedPos = rawPos.clamp(0.0, (count - 1).toDouble());
+    final highlightedIndex = clampedPos.round().clamp(0, count - 1);
+
+    // Subtle bounce scale pulse right around the settle phase (~0.68..1.0)
+    final animV = _glideController.value;
+    final bouncePulse = _glideController.isAnimating && animV > 0.65
+        ? math.sin(((animV - 0.65) / 0.35) * math.pi) * 0.035
+        : 0.0;
 
     return SizedBox(
       height: Tokens.minTapTarget,
@@ -151,15 +203,15 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
           final maxThumbLeft = math.max(0.0, innerWidth - thumbWidth);
 
           final normalizedFraction = count > 1
-              ? (activePos / (count - 1)).clamp(0.0, 1.0)
+              ? (clampedPos / (count - 1)).clamp(0.0, 1.0)
               : 0.0;
           final leftPx = normalizedFraction * maxThumbLeft;
 
-          final velocityFactor = _glideController.isAnimating
-              ? (math.sin(_glideController.value * math.pi) * 0.07)
-              : (_isDragging ? 0.03 : 0.0);
-          final stretchX = 1.0 + velocityFactor;
-          final stretchY = 1.0 - (velocityFactor * 0.28);
+          final midMotion = _glideController.isAnimating
+              ? (math.sin(animV * math.pi) * 0.065)
+              : (_isDragging ? 0.025 : 0.0);
+          final scaleX = 1.0 + midMotion + bouncePulse;
+          final scaleY = 1.0 - (midMotion * 0.25) + (bouncePulse * 0.5);
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -175,7 +227,8 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
               _glideController.stop();
               _isDragging = true;
               _dragStartLocalX = details.localPosition.dx;
-              _dragStartFraction = _currentIndexPos().clamp(0.0, (count - 1).toDouble());
+              _dragStartFraction =
+                  _currentIndexPos().clamp(0.0, (count - 1).toDouble());
               _dragFractionPos = _dragStartFraction;
               setState(() {});
             },
@@ -194,8 +247,8 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
               final flingBias = _lastTrackWidth > 0
                   ? (vx / _lastTrackWidth) * 0.22
                   : 0.0;
-              final projectedPos = (currentPos + flingBias)
-                  .clamp(0.0, (count - 1).toDouble());
+              final projectedPos =
+                  (currentPos + flingBias).clamp(0.0, (count - 1).toDouble());
               final targetIdx = projectedPos.round().clamp(0, count - 1);
 
               _isDragging = false;
@@ -228,8 +281,8 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
                       child: Transform.translate(
                         offset: Offset(leftPx, 0),
                         child: Transform.scale(
-                          scaleX: stretchX,
-                          scaleY: stretchY,
+                          scaleX: scaleX,
+                          scaleY: scaleY,
                           alignment: Alignment.center,
                           child: SizedBox(
                             width: thumbWidth,
@@ -237,12 +290,23 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
                             child: DecoratedBox(
                               decoration: ShapeDecoration(
                                 color: p.thumb,
-                                shape: shapes.border(18),
+                                shape: shapes.border(18).copyWith(
+                                  side: BorderSide(
+                                    color: rimAccentTint,
+                                    width: 1,
+                                  ),
+                                ),
                                 shadows: [
                                   BoxShadow(
+                                    color: softAccentGlow,
+                                    blurRadius: 14,
+                                    spreadRadius: 1,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                  BoxShadow(
                                     color: p.keyShadow,
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
                                   ),
                                 ],
                               ),
@@ -264,7 +328,9 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
                                   fontWeight: i == highlightedIndex
                                       ? FontWeight.w600
                                       : FontWeight.w500,
-                                  color: p.label,
+                                  color: i == highlightedIndex
+                                      ? lightAccentTint
+                                      : p.label,
                                 ),
                                 child: Text(
                                   widget.segments[keys[i]]!,
