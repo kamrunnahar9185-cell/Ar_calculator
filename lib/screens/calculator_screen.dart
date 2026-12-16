@@ -197,7 +197,7 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
     final palette = Palette.of(context);
 
     return Scaffold(
-      backgroundColor: palette.bg,
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: MainAppBar(
         showScientific: _showScientific,
@@ -214,11 +214,15 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
         fit: StackFit.expand,
         children: [
           Positioned.fill(
+            child: ColoredBox(color: palette.bg),
+          ),
+          Positioned.fill(
             child: IgnorePointer(
               child: _ActionGlowGlideOverlay(
                 controller: _actionGlowController,
                 kind: _lastGlideKind,
                 anchor: _glideAnchor,
+                topBarInset: Tokens.topBarInset(context),
               ),
             ),
           ),
@@ -307,98 +311,118 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
   }
 }
 
-/// Renders a continuous full-screen accent glow (top bar through display) plus
-/// a smooth gliding action sheen on key/mode actions.
+/// Renders one unified glow orb spanning ~70% into the calculator screen and
+/// ~30% up into the top bar, moving horizontally in lockstep with zero delay.
 class _ActionGlowGlideOverlay extends StatelessWidget {
   const _ActionGlowGlideOverlay({
     required this.controller,
     required this.kind,
     required this.anchor,
+    required this.topBarInset,
   });
 
   final AnimationController controller;
   final _ActionGlideKind kind;
   final Offset anchor;
+  final double topBarInset;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Lighter tint of the active accent for a soft, airy liquid-glass glow.
     final lightAccent = Color.lerp(
       palette.accent,
       Colors.white,
       isDark ? 0.46 : 0.38,
     )!;
 
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final rawT = controller.value.clamp(0.0, 1.0);
-        final pulse = (rawT > 0.001 && rawT < 0.999)
-            ? Curves.easeInOutCubic.transform(
-                math.sin(rawT * math.pi).clamp(0.0, 1.0),
-              )
-            : 0.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
+        final height = constraints.maxHeight <= 0 ? 1.0 : constraints.maxHeight;
 
-        final glideT = Curves.easeInOutQuart.transform(rawT);
+        // Anchor the glow center slightly below the top-bar bottom line so
+        // ~70% of the orb reaches into the screen and ~30% reaches up into
+        // the top bar as a single unbroken shape.
+        final boundaryPx = topBarInset.clamp(0.0, height * 0.45);
+        final centerYPx = boundaryPx + (height * 0.08);
+        final alignY = ((centerYPx / height) * 2.0 - 1.0).clamp(-0.95, 0.25);
 
-        final targetAnchor = switch (kind) {
-          _ActionGlideKind.evaluate => const Offset(0.45, 0.24),
-          _ActionGlideKind.scientific => const Offset(0.40, 0.42),
-          _ActionGlideKind.angleUnit => const Offset(0.55, 0.22),
-          _ActionGlideKind.tape => const Offset(0.48, 0.30),
-          _ActionGlideKind.clear => const Offset(0.50, 0.40),
-        };
+        return AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final rawT = controller.value.clamp(0.0, 1.0);
+            final pulse = (rawT > 0.001 && rawT < 0.999)
+                ? Curves.easeInOutCubic.transform(
+                    math.sin(rawT * math.pi).clamp(0.0, 1.0),
+                  )
+                : 0.0;
 
-        final currentCenter = Offset.lerp(anchor, targetAnchor, glideT)!;
-        final alignX = (currentCenter.dx * 2.0 - 1.0).clamp(-1.1, 1.1);
-        // Kept higher so the glow spans the top bar + upper display seamlessly.
-        final alignY = (currentCenter.dy * 1.4 - 0.85).clamp(-1.1, 0.4);
+            final glideT = Curves.easeInOutQuart.transform(rawT);
 
-        final baseAlpha = isDark ? 0.14 : 0.10;
-        final burstAlpha = pulse * (isDark ? 0.22 : 0.16);
-        final bandPos = (glideT * 2.4) - 1.2;
-        final bandAlpha = pulse * (isDark ? 0.16 : 0.12);
+            final targetAnchor = switch (kind) {
+              _ActionGlideKind.evaluate => const Offset(0.72, 0.24),
+              _ActionGlideKind.scientific => const Offset(0.68, 0.24),
+              _ActionGlideKind.angleUnit => const Offset(0.32, 0.24),
+              _ActionGlideKind.tape => const Offset(0.25, 0.24),
+              _ActionGlideKind.clear => const Offset(0.50, 0.24),
+            };
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // Full-screen upper-to-mid glow covering top bar & display seamlessly
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(alignX, alignY),
-                  radius: 1.75,
-                  colors: [
-                    lightAccent.withValues(alpha: baseAlpha + burstAlpha),
-                    lightAccent.withValues(alpha: (baseAlpha + burstAlpha) * 0.52),
-                    lightAccent.withValues(alpha: baseAlpha * 0.22),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.36, 0.68, 1.0],
-                ),
-              ),
-            ),
-            if (pulse > 0.001)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(bandPos - 0.9, -0.55),
-                    end: Alignment(bandPos + 0.9, 0.35),
-                    colors: [
-                      Colors.transparent,
-                      lightAccent.withValues(alpha: bandAlpha * 0.45),
-                      lightAccent.withValues(alpha: bandAlpha),
-                      lightAccent.withValues(alpha: bandAlpha * 0.45),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+            final currentCenter = Offset.lerp(anchor, targetAnchor, glideT)!;
+            final alignX = (currentCenter.dx * 2.0 - 1.0).clamp(-0.95, 0.95);
+
+            // Radius sized so roughly 70% of the vertical span sits below
+            // `centerYPx` (in the screen) and ~30% extends above into the top bar.
+            final orbRadiusPx = math.min(width, height) * 0.56;
+            final radiusNormalized =
+                (orbRadiusPx / math.max(width, height)).clamp(0.35, 1.35);
+
+            final baseAlpha = isDark ? 0.16 : 0.12;
+            final burstAlpha = pulse * (isDark ? 0.24 : 0.18);
+            final bandPos = (alignX * 1.15).clamp(-1.15, 1.15);
+            final bandAlpha = pulse * (isDark ? 0.14 : 0.10);
+
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(alignX, alignY),
+                      radius: radiusNormalized,
+                      colors: [
+                        lightAccent.withValues(alpha: baseAlpha + burstAlpha),
+                        lightAccent.withValues(
+                          alpha: (baseAlpha + burstAlpha) * 0.52,
+                        ),
+                        lightAccent.withValues(alpha: baseAlpha * 0.18),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.42, 0.72, 1.0],
+                    ),
                   ),
                 ),
-              ),
-          ],
+                if (pulse > 0.001)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(bandPos - 0.85, -0.85),
+                        end: Alignment(bandPos + 0.85, 0.45),
+                        colors: [
+                          Colors.transparent,
+                          lightAccent.withValues(alpha: bandAlpha * 0.45),
+                          lightAccent.withValues(alpha: bandAlpha),
+                          lightAccent.withValues(alpha: bandAlpha * 0.45),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       },
     );
