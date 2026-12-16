@@ -11,7 +11,7 @@ import '../widgets/grouped_list.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/top_bar.dart';
 
-const _displayVersion = '7.3.7';
+const _displayVersion = '0.3.8';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
