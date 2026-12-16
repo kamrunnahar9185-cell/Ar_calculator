@@ -51,165 +51,84 @@ class CalcDisplay extends StatelessWidget {
         : Numerals.display;
     final scaledResultSize = (baseResultStyle.fontSize ?? 48) / 1.1;
 
-    return _AccentTopGlow(
-      accentColor: p.accent,
-      seed: Object.hash(scientific, compact, evaluated),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          horizontal: 28,
-          vertical: compact ? 6 : 12,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (scientific)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _AngleCapsule(
-                  label: angleUnit!,
-                  color: p.fill,
-                  textColor: p.label2,
-                ),
-              ),
-            Expanded(
-              child: _TapeRoller(
-                controller: controller,
-                lines: [
-                  for (final (i, line) in tape.indexed)
-                    displayGlyphs(i == editing ? controller.text : line),
-                  if (editing == null && !evaluated)
-                    displayGlyphs(controller.text),
-                ],
-                caret: editing ?? (evaluated ? null : tape.length),
-                focus: editing ?? (evaluated ? tape.length - 1 : tape.length),
-                onTap: (i) {
-                  if (i < tape.length) onTapeTap?.call(i);
-                },
-              ),
-            ),
-            const SizedBox(height: 4),
-            AnimatedSwitcher(
-              duration: Motion.quick,
-              switchInCurve: Motion.enter,
-              switchOutCurve: Motion.exit,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.12),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: FittedBox(
-                key: ValueKey<String>(shown),
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  child: Text(
-                    displayGlyphs(shown),
-                    maxLines: 1,
-                    style: baseResultStyle.copyWith(
-                      fontSize: scaledResultSize,
-                      color: p.label,
-                      shadows: [
-                        Shadow(
-                          color: p.accent.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: Offset.zero,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: 28,
+        vertical: compact ? 6 : 12,
       ),
-    );
-  }
-}
-
-/// Soft circular radial glow in the active accent color from a random top side
-/// (top-left or top-right), smoothly fading outward across the display.
-class _AccentTopGlow extends StatefulWidget {
-  const _AccentTopGlow({
-    required this.accentColor,
-    required this.child,
-    this.seed,
-  });
-
-  final Color accentColor;
-  final Widget child;
-  final Object? seed;
-
-  @override
-  State<_AccentTopGlow> createState() => _AccentTopGlowState();
-}
-
-class _AccentTopGlowState extends State<_AccentTopGlow> {
-  final math.Random _rng = math.Random();
-  late Alignment _origin;
-
-  @override
-  void initState() {
-    super.initState();
-    _origin = _pickRandomTopSide();
-  }
-
-  @override
-  void didUpdateWidget(covariant _AccentTopGlow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.seed != widget.seed) {
-      _origin = _pickRandomTopSide();
-    }
-  }
-
-  Alignment _pickRandomTopSide() {
-    final fromRight = _rng.nextBool();
-    final x = fromRight
-        ? (0.76 + _rng.nextDouble() * 0.24)
-        : (-1.0 + _rng.nextDouble() * 0.24);
-    final y = -1.0 + _rng.nextDouble() * 0.14;
-    return Alignment(x, y);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final glowColor = widget.accentColor.withValues(alpha: 0.22);
-
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 520),
-              curve: Curves.easeOutCubic,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: _origin,
-                  radius: 0.78,
-                  colors: [
-                    glowColor,
-                    glowColor.withValues(alpha: 0.09),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.45, 1.0],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (scientific)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _AngleCapsule(
+                label: angleUnit!,
+                color: p.fill,
+                textColor: p.label2,
+              ),
+            ),
+          Expanded(
+            child: _TapeRoller(
+              controller: controller,
+              lines: [
+                for (final (i, line) in tape.indexed)
+                  displayGlyphs(i == editing ? controller.text : line),
+                if (editing == null && !evaluated)
+                  displayGlyphs(controller.text),
+              ],
+              caret: editing ?? (evaluated ? null : tape.length),
+              focus: editing ?? (evaluated ? tape.length - 1 : tape.length),
+              onTap: (i) {
+                if (i < tape.length) onTapeTap?.call(i);
+              },
+            ),
+          ),
+          const SizedBox(height: 4),
+          AnimatedSwitcher(
+            duration: Motion.quick,
+            switchInCurve: Motion.enter,
+            switchOutCurve: Motion.exit,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.12),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: FittedBox(
+              key: ValueKey<String>(shown),
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 2,
+                ),
+                child: Text(
+                  displayGlyphs(shown),
+                  maxLines: 1,
+                  style: baseResultStyle.copyWith(
+                    fontSize: scaledResultSize,
+                    color: p.label,
+                    shadows: [
+                      Shadow(
+                        color: p.accent.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: Offset.zero,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        widget.child,
-      ],
+        ],
+      ),
     );
   }
 }
