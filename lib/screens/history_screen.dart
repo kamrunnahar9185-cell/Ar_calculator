@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -56,9 +58,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final p = Palette.of(context);
     final entries = ref.watch(historyProvider);
     final top = Tokens.topBarInset(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Light blur + translucent glass wash so the underlying screen & top bar stay visible.
+    final glassWash = Color.lerp(
+      p.grouped,
+      isDark ? Colors.white : Colors.white,
+      isDark ? 0.05 : 0.18,
+    )!.withValues(alpha: isDark ? 0.56 : 0.64);
 
     return Scaffold(
-      backgroundColor: p.grouped,
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: TopBar(
         trailing: entries.isEmpty
@@ -68,10 +78,23 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 onPressed: () => _confirmClear(context),
               ),
       ),
-      body: ReadableWidth(
-        child: entries.isEmpty
-            ? _emptyState(context, top)
-            : _list(context, _itemsOf(entries), top),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: ColoredBox(color: glassWash),
+              ),
+            ),
+          ),
+          ReadableWidth(
+            child: entries.isEmpty
+                ? _emptyState(context, top)
+                : _list(context, _itemsOf(entries), top),
+          ),
+        ],
       ),
     );
   }
@@ -163,16 +186,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     required bool last,
   }) {
     final p = Palette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     const corner = Radius.circular(Radii.card);
+    final rowGlassColor = p.cell.withValues(alpha: isDark ? 0.68 : 0.76);
+    final rimColor = Colors.white.withValues(alpha: isDark ? 0.14 : 0.45);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Gaps.lg),
       child: Material(
-        color: p.cell,
+        color: rowGlassColor,
         shape: AppShapes.of(context).corners(
           BorderRadius.vertical(
             top: first ? corner : Radius.zero,
             bottom: last ? corner : Radius.zero,
           ),
+        ).copyWith(
+          side: BorderSide(color: rimColor, width: 0.75),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
