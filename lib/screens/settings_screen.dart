@@ -143,6 +143,13 @@ class _AccentSwatches extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final shapes = AppShapes.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Fallback to the first preset if an unknown/custom int value arrives,
+    // while preserving exact preset match when present.
+    final hasExactMatch = _presets.any((item) => item.$2 == selected);
+    final effectiveSelected = hasExactMatch ? selected : _presets.first.$2;
+
     return Row(
       children: [
         for (final (name, color) in _presets)
@@ -150,7 +157,7 @@ class _AccentSwatches extends StatelessWidget {
             child: Semantics(
               label: 'Accent colour $name',
               button: true,
-              selected: color == selected,
+              selected: color == effectiveSelected,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onSelected(color),
@@ -165,21 +172,40 @@ class _AccentSwatches extends StatelessWidget {
                           clipBehavior: Clip.none,
                           alignment: Alignment.center,
                           children: [
-                            if (color == selected)
+                            if (color == effectiveSelected) ...[
                               Container(
                                 width: _ring,
                                 height: _ring,
                                 decoration: ShapeDecoration(
-                                  shape: shapes
-                                      .border(_ring / 2)
-                                      .copyWith(
+                                  color: Color.lerp(
+                                    p.accent,
+                                    Colors.white,
+                                    isDark ? 0.45 : 0.36,
+                                  )!.withValues(alpha: isDark ? 0.22 : 0.16),
+                                  shape: shapes.border(_ring / 2).copyWith(
                                         side: BorderSide(
-                                          color: p.label2,
+                                          color: Color.lerp(
+                                            p.accent,
+                                            Colors.white,
+                                            isDark ? 0.45 : 0.36,
+                                          )!.withValues(alpha: 0.72),
                                           width: 2,
                                         ),
                                       ),
+                                  shadows: [
+                                    BoxShadow(
+                                      color: Color.lerp(
+                                        p.accent,
+                                        Colors.white,
+                                        isDark ? 0.45 : 0.36,
+                                      )!.withValues(alpha: isDark ? 0.38 : 0.28),
+                                      blurRadius: 12,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
                                 ),
                               ),
+                            ],
                             Container(
                               width: _swatch,
                               height: _swatch,
