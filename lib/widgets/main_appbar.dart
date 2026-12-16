@@ -104,11 +104,25 @@ class _GlassDock extends StatelessWidget {
   final ButtonShape shape;
   final Widget child;
 
-  BorderRadius _radiusForShape(ButtonShape shape) {
+  BorderRadius _radiusFor(double baseRadius) {
     return switch (shape) {
-      ButtonShape.round => BorderRadius.circular(999),
-      ButtonShape.rounded => BorderRadius.circular(18),
-      ButtonShape.squircle => BorderRadius.circular(24),
+      ButtonShape.round => BorderRadius.circular(baseRadius),
+      ButtonShape.rounded => BorderRadius.circular(baseRadius * 0.45),
+      ButtonShape.squircle => BorderRadius.circular(baseRadius * 0.7),
+    };
+  }
+
+  ShapeBorder _borderFor(BorderRadius radius, Color rimColor) {
+    final side = BorderSide(color: rimColor, width: 0.8);
+    return switch (shape) {
+      ButtonShape.squircle => RoundedSuperellipseBorder(
+        borderRadius: radius,
+        side: side,
+      ),
+      ButtonShape.round || ButtonShape.rounded => RoundedRectangleBorder(
+        borderRadius: radius,
+        side: side,
+      ),
     };
   }
 
@@ -116,7 +130,9 @@ class _GlassDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = _radiusForShape(shape);
+    const baseRadius = (Tokens.control + 4) / 2;
+    final radius = _radiusFor(baseRadius);
+    final rimColor = Colors.white.withValues(alpha: isDark ? 0.18 : 0.55);
 
     final glassFill = Color.lerp(
       p.cell,
@@ -124,18 +140,15 @@ class _GlassDock extends StatelessWidget {
       isDark ? 0.10 : 0.24,
     )!.withValues(alpha: isDark ? 0.56 : 0.68);
 
-    final rimColor = Colors.white.withValues(alpha: isDark ? 0.18 : 0.55);
-
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: glassFill,
-            borderRadius: radius,
-            border: Border.all(color: rimColor, width: 0.8),
-            boxShadow: [
+            shape: _borderFor(radius, rimColor),
+            shadows: [
               BoxShadow(
                 color: p.accent.withValues(alpha: isDark ? 0.16 : 0.10),
                 blurRadius: 14,
@@ -144,7 +157,7 @@ class _GlassDock extends StatelessWidget {
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            padding: const EdgeInsets.all(2),
             child: child,
           ),
         ),
