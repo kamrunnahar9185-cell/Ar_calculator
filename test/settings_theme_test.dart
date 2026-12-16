@@ -81,6 +81,7 @@ void main() {
           w.properties.button == true &&
           w.properties.selected == true,
     );
+    // 1 from Theme PillSegmented + 1 from Shape PillSegmented = 2 (no accent preset selected)
     expect(selected, findsNWidgets(2));
   });
 
