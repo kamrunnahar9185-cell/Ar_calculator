@@ -8,8 +8,8 @@ import '../theme/app_shapes.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
-/// Segmented control: capsule track with a smooth gliding thumb. The track is
-/// 40 dp tall; each segment's touch area is the full 48 dp row.
+/// Segmented control: capsule/shaped track with a smooth gliding thumb.
+/// The track is 40 dp tall; each segment's touch area is the full 48 dp row.
 class PillSegmented<T> extends StatefulWidget {
   const PillSegmented({
     super.key,
@@ -31,50 +31,82 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
     with SingleTickerProviderStateMixin {
   late final AnimationController _glideController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 300),
   );
 
-  late int _fromIndex;
-  late int _toIndex;
+  late Animation<double> _indexCurve;
+  double _fromIndexPos = 0.0;
+  double _toIndexPos = 0.0;
+  bool _isDragging = false;
+  double? _dragFractionPos;
+  double _dragStartLocalX = 0.0;
+  double _dragStartFraction = 0.0;
+  double _lastTrackWidth = 0.0;
+
+  List<T> get _keys => widget.segments.keys.toList();
+
+  int _indexFor(T value) {
+    final idx = _keys.indexOf(value);
+    assert(idx >= 0, 'selected must be one of the segments');
+    return math.max(0, idx);
+  }
+
+  double _currentIndexPos() {
+    if (_isDragging && _dragFractionPos != null) {
+      return _dragFractionPos!;
+    }
+    if (!_glideController.isAnimating) {
+      return _toIndexPos;
+    }
+    return _indexCurve.value;
+  }
+
+  void _animateToIndex(int targetIndex, {int extraMillis = 0}) {
+    final startPos = _currentIndexPos();
+    final endPos = targetIndex.toDouble();
+    _fromIndexPos = startPos;
+    _toIndexPos = endPos;
+
+    final distance = (endPos - startPos).abs();
+    if (distance < 0.0001) {
+      _glideController.stop();
+      _glideController.value = 1.0;
+      setState(() {});
+      return;
+    }
+
+    final durationMs = (240 + (distance - 1).clamp(0.0, 3.0) * 60 + extraMillis)
+        .round();
+    _glideController.duration = Duration(milliseconds: durationMs);
+    _indexCurve = CurvedAnimation(
+      parent: _glideController,
+      curve: Curves.easeOutCubic,
+    );
+    _glideController.forward(from: 0.0);
+  }
 
   @override
   void initState() {
     super.initState();
-    final keys = widget.segments.keys.toList();
-    final idx = keys.indexOf(widget.selected);
-    assert(idx >= 0, 'selected must be one of the segments');
-    _fromIndex = math.max(0, idx);
-    _toIndex = math.max(0, idx);
+    final initialIdx = _indexFor(widget.selected).toDouble();
+    _fromIndexPos = initialIdx;
+    _toIndexPos = initialIdx;
+    _indexCurve = AlwaysStoppedAnimation<double>(initialIdx);
     _glideController.value = 1.0;
+    _glideController.addListener(() {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void didUpdateWidget(covariant PillSegmented<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final keys = widget.segments.keys.toList();
-    final nextIndex = keys.indexOf(widget.selected);
-    assert(nextIndex >= 0, 'selected must be one of the segments');
-    final safeNext = math.max(0, nextIndex);
-
-    if (safeNext != _toIndex) {
-      final currentPos = _currentInterpolatedIndex();
-      _fromIndex = safeNext;
-      _toIndex = safeNext;
-      // Start smoothly from wherever the pill currently sits so rapid taps glide seamlessly.
-      final span = (_toIndex - currentPos).abs();
-      if (span > 0.001) {
-        _fromIndex = safeNext;
-        _glideController.duration = Duration(
-          milliseconds: (280 + (span - 1).clamp(0, 3) * 65).round(),
-        );
-        _glideController.forward(from: 0);
-      }
+    final nextIdx = _indexFor(widget.selected);
+    if (!_isDragging && nextIdx.toDouble() != _toIndexPos) {
+      _animateToIndex(nextIdx);
     }
-  }
-
-  double _currentInterpolatedIndex() {
-    final t = Curves.easeOutCubic.transform(_glideController.value);
-    return _fromIndex + (_toIndex - _fromIndex) * t;
   }
 
   @override
@@ -83,51 +115,121 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
     super.dispose();
   }
 
+  void _commitSelection(int index) {
+    final keys = _keys;
+    if (index < 0 || index >= keys.length) return;
+    final chosen = keys[index];
+    _animateToIndex(index);
+    if (chosen != widget.selected) {
+      widget.onChanged(chosen);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final keys = widget.segments.keys.toList();
-    final selectedIndex = keys.indexOf(widget.selected);
-    assert(selectedIndex >= 0, 'selected must be one of the segments');
-    final n = keys.length;
+    final keys = _keys;
+    final count = keys.length;
+    if (count == 0) return const SizedBox.shrink();
+
+    _indexFor(widget.selected);
     final shapes = AppShapes.of(context);
+    final activePos = _currentIndexPos().clamp(0.0, (count - 1).toDouble());
+    final highlightedIndex = activePos.round().clamp(0, count - 1);
 
     return SizedBox(
       height: Tokens.minTapTarget,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            height: 40,
-            padding: const EdgeInsets.all(2),
-            decoration: ShapeDecoration(
-              color: p.fill,
-              shape: shapes.border(20),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final trackWidth = constraints.maxWidth;
-                final thumbWidth = n > 0 ? trackWidth / n : trackWidth;
-                final targetOffset = selectedIndex * thumbWidth;
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final outerWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : 300.0;
+          const double trackPadding = 2.0;
+          final innerWidth = math.max(0.0, outerWidth - trackPadding * 2);
+          _lastTrackWidth = innerWidth;
+          final thumbWidth = count > 0 ? innerWidth / count : innerWidth;
+          final maxThumbLeft = math.max(0.0, innerWidth - thumbWidth);
 
-                return TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: targetOffset, end: targetOffset),
-                  duration: const Duration(milliseconds: 340),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, leftPx, _) {
-                    final travelRatio = thumbWidth > 0
-                        ? ((leftPx - targetOffset).abs() / thumbWidth).clamp(0.0, 1.0)
-                        : 0.0;
-                    // Subtle liquid pill stretch while gliding across segments.
-                    final stretchX = 1.0 + (math.sin(travelRatio * math.pi) * 0.08);
+          final normalizedFraction = count > 1
+              ? (activePos / (count - 1)).clamp(0.0, 1.0)
+              : 0.0;
+          final leftPx = normalizedFraction * maxThumbLeft;
 
-                    return Align(
+          final velocityFactor = _glideController.isAnimating
+              ? (math.sin(_glideController.value * math.pi) * 0.07)
+              : (_isDragging ? 0.03 : 0.0);
+          final stretchX = 1.0 + velocityFactor;
+          final stretchY = 1.0 - (velocityFactor * 0.28);
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) {
+              if (thumbWidth <= 0) return;
+              final localX = (details.localPosition.dx - trackPadding)
+                  .clamp(0.0, math.max(0.0, innerWidth - 0.001));
+              final tappedIdx = (localX / thumbWidth).floor().clamp(0, count - 1);
+              _commitSelection(tappedIdx);
+            },
+            onHorizontalDragStart: (details) {
+              if (maxThumbLeft <= 0 || count <= 1) return;
+              _glideController.stop();
+              _isDragging = true;
+              _dragStartLocalX = details.localPosition.dx;
+              _dragStartFraction = _currentIndexPos().clamp(0.0, (count - 1).toDouble());
+              _dragFractionPos = _dragStartFraction;
+              setState(() {});
+            },
+            onHorizontalDragUpdate: (details) {
+              if (!_isDragging || maxThumbLeft <= 0 || count <= 1) return;
+              final dx = details.localPosition.dx - _dragStartLocalX;
+              final deltaIndex = (dx / maxThumbLeft) * (count - 1);
+              _dragFractionPos = (_dragStartFraction + deltaIndex)
+                  .clamp(0.0, (count - 1).toDouble());
+              setState(() {});
+            },
+            onHorizontalDragEnd: (details) {
+              if (!_isDragging || count <= 1) return;
+              final currentPos = _dragFractionPos ?? _toIndexPos;
+              final vx = details.primaryVelocity ?? 0.0;
+              final flingBias = _lastTrackWidth > 0
+                  ? (vx / _lastTrackWidth) * 0.22
+                  : 0.0;
+              final projectedPos = (currentPos + flingBias)
+                  .clamp(0.0, (count - 1).toDouble());
+              final targetIdx = projectedPos.round().clamp(0, count - 1);
+
+              _isDragging = false;
+              _dragFractionPos = null;
+              _fromIndexPos = currentPos;
+              _commitSelection(targetIdx);
+            },
+            onHorizontalDragCancel: () {
+              if (!_isDragging) return;
+              final currentPos = _dragFractionPos ?? _toIndexPos;
+              _isDragging = false;
+              _dragFractionPos = null;
+              _fromIndexPos = currentPos;
+              _animateToIndex(_toIndexPos.round().clamp(0, count - 1));
+            },
+            child: Center(
+              child: Container(
+                height: 40,
+                width: outerWidth,
+                padding: const EdgeInsets.all(trackPadding),
+                decoration: ShapeDecoration(
+                  color: p.fill,
+                  shape: shapes.border(20),
+                ),
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Align(
                       alignment: Alignment.centerLeft,
                       child: Transform.translate(
                         offset: Offset(leftPx, 0),
                         child: Transform.scale(
                           scaleX: stretchX,
-                          scaleY: 1.0 - ((stretchX - 1.0) * 0.25),
+                          scaleY: stretchY,
                           alignment: Alignment.center,
                           child: SizedBox(
                             width: thumbWidth,
@@ -148,42 +250,38 @@ class _PillSegmentedState<T> extends State<PillSegmented<T>>
                           ),
                         ),
                       ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          Row(
-            children: [
-              for (final key in keys)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: key == widget.selected,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => widget.onChanged(key),
-                      child: Center(
-                        child: AnimatedDefaultTextStyle(
-                          duration: Motion.quick,
-                          curve: Motion.enter,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: key == widget.selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color: p.label,
-                          ),
-                          child: Text(widget.segments[key]!),
-                        ),
-                      ),
                     ),
-                  ),
+                    Row(
+                      children: [
+                        for (int i = 0; i < count; i++)
+                          Expanded(
+                            child: Center(
+                              child: AnimatedDefaultTextStyle(
+                                duration: Motion.quick,
+                                curve: Motion.enter,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: i == highlightedIndex
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: p.label,
+                                ),
+                                child: Text(
+                                  widget.segments[keys[i]]!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-            ],
-          ),
-        ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
