@@ -8,7 +8,6 @@ import '../models/history_entry.dart';
 import '../provider/history_provider.dart';
 import '../provider/pending_insert_provider.dart';
 import '../theme/app_icons.dart';
-import '../theme/app_shapes.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../utils/glyphs.dart';
@@ -60,12 +59,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final top = Tokens.topBarInset(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Light blur + translucent glass wash so the underlying screen & top bar stay visible.
+    // Translucent frosted glass wash over whatever sits underneath.
     final glassWash = Color.lerp(
       p.grouped,
-      isDark ? Colors.white : Colors.white,
-      isDark ? 0.05 : 0.18,
-    )!.withValues(alpha: isDark ? 0.56 : 0.64);
+      isDark ? p.accent : Colors.white,
+      isDark ? 0.08 : 0.16,
+    )!.withValues(alpha: isDark ? 0.52 : 0.62);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -84,7 +83,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           Positioned.fill(
             child: IgnorePointer(
               child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                 child: ColoredBox(color: glassWash),
               ),
             ),
@@ -190,17 +189,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     const corner = Radius.circular(Radii.card);
     final rowGlassColor = p.cell.withValues(alpha: isDark ? 0.68 : 0.76);
     final rimColor = Colors.white.withValues(alpha: isDark ? 0.14 : 0.45);
+    final radius = BorderRadius.vertical(
+      top: first ? corner : Radius.zero,
+      bottom: last ? corner : Radius.zero,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Gaps.lg),
       child: Material(
         color: rowGlassColor,
-        shape: AppShapes.of(context).corners(
-          BorderRadius.vertical(
-            top: first ? corner : Radius.zero,
-            bottom: last ? corner : Radius.zero,
-          ),
-        ).copyWith(
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
           side: BorderSide(color: rimColor, width: 0.75),
         ),
         clipBehavior: Clip.antiAlias,
