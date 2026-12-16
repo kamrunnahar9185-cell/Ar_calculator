@@ -103,10 +103,8 @@ class TopBarTextAction extends StatelessWidget {
   }
 }
 
-/// Floating top bar: flat controls over the content, title next to the
-/// leading control. Use as `Scaffold.appBar` with `extendBodyBehindAppBar:
-/// true` and pad content by [Tokens.topBarInset]. Content scrolling
-/// underneath fades out behind it (the iOS scroll edge effect).
+/// Floating top bar: transparent backdrop so full-screen glows and frosted
+/// docks stay continuous with zero cut-out edge.
 class TopBar extends StatelessWidget implements PreferredSizeWidget {
   const TopBar({super.key, this.leading, this.title, this.trailing});
 
@@ -120,23 +118,11 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Palette.of first: it subscribes to theme changes; the Scaffold lookup
-    // alone would leave this const bar painting the previous theme's color.
-    final p = Palette.of(context);
-    final edge =
-        context.findAncestorWidgetOfExactType<Scaffold>()?.backgroundColor ??
-        p.bg;
+    Palette.of(context);
     final lead =
         leading ?? (Navigator.canPop(context) ? const _BackButton() : null);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [edge, edge, edge.withValues(alpha: 0)],
-          stops: const [0, 0.6, 1],
-        ),
-      ),
+    return ColoredBox(
+      color: Colors.transparent,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
