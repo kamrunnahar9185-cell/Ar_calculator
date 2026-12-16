@@ -44,11 +44,11 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
 
   late final AnimationController _actionGlowController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 620),
+    duration: const Duration(milliseconds: 780),
   );
 
   _ActionGlideKind _lastGlideKind = _ActionGlideKind.evaluate;
-  Offset _glideAnchor = const Offset(0.5, 0.55);
+  Offset _glideAnchor = const Offset(0.5, 0.35);
 
   String _output = "";
   bool _showScientific = false;
@@ -65,8 +65,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
 
   void _triggerActionGlide(
     _ActionGlideKind kind, {
-    Offset anchor = const Offset(0.5, 0.55),
-    int durationMs = 620,
+    Offset anchor = const Offset(0.5, 0.35),
+    int durationMs = 780,
   }) {
     _lastGlideKind = kind;
     _glideAnchor = anchor;
@@ -97,8 +97,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
     _edited();
     _triggerActionGlide(
       _ActionGlideKind.tape,
-      anchor: const Offset(0.35, 0.25),
-      durationMs: 580,
+      anchor: const Offset(0.35, 0.22),
+      durationMs: 720,
     );
   }
 
@@ -121,8 +121,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
     }
     _triggerActionGlide(
       _ActionGlideKind.evaluate,
-      anchor: const Offset(0.75, 0.72),
-      durationMs: 650,
+      anchor: const Offset(0.65, 0.35),
+      durationMs: 780,
     );
   }
 
@@ -136,8 +136,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
     if (!_justEvaluated) _preview(_expressionController.text);
     _triggerActionGlide(
       _ActionGlideKind.angleUnit,
-      anchor: const Offset(0.25, 0.30),
-      durationMs: 560,
+      anchor: const Offset(0.30, 0.25),
+      durationMs: 700,
     );
   }
 
@@ -157,8 +157,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
     _commitResult();
     _triggerActionGlide(
       _ActionGlideKind.evaluate,
-      anchor: const Offset(0.82, 0.76),
-      durationMs: 680,
+      anchor: const Offset(0.75, 0.38),
+      durationMs: 820,
     );
   }
 
@@ -206,108 +206,109 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen>
           _triggerActionGlide(
             _ActionGlideKind.scientific,
             anchor: const Offset(0.75, 0.14),
-            durationMs: 640,
+            durationMs: 760,
           );
         },
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.only(top: Tokens.topBarInset(context)),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final horizontal = box.maxWidth > box.maxHeight;
-              final compactStack =
-                  !_showScientific &&
-                  horizontal &&
-                  box.maxWidth < _wideWindowWidth &&
-                  box.maxHeight >= _minStackedBodyHeight;
-              final display = CalcDisplay(
-                controller: _expressionController,
-                result: _output,
-                tape: _tape,
-                editing: _editing,
-                onTapeTap: _recall,
-                evaluated: _justEvaluated,
-                compact: compactStack,
-                angleUnit: _showScientific ? (_degMode ? 'DEG' : 'RAD') : null,
-              );
-              final keypad = Keypad(
-                controller: _expressionController,
-                isCalculator: true,
-                compactRows: compactStack,
-                showScientific: _showScientific,
-                degMode: _degMode,
-                justEvaluated: () => _justEvaluated,
-                onDegToggle: _toggleDeg,
-                onChanged: _edited,
-                onPressed: _equals,
-                onClear: () {
-                  setState(() {
-                    _tape.clear();
-                    _editing = null;
-                  });
-                  _triggerActionGlide(
-                    _ActionGlideKind.clear,
-                    anchor: const Offset(0.5, 0.5),
-                    durationMs: 600,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: _ActionGlowGlideOverlay(
+                controller: _actionGlowController,
+                kind: _lastGlideKind,
+                anchor: _glideAnchor,
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.only(top: Tokens.topBarInset(context)),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final horizontal = box.maxWidth > box.maxHeight;
+                  final compactStack =
+                      !_showScientific &&
+                      horizontal &&
+                      box.maxWidth < _wideWindowWidth &&
+                      box.maxHeight >= _minStackedBodyHeight;
+                  final display = CalcDisplay(
+                    controller: _expressionController,
+                    result: _output,
+                    tape: _tape,
+                    editing: _editing,
+                    onTapeTap: _recall,
+                    evaluated: _justEvaluated,
+                    compact: compactStack,
+                    angleUnit: _showScientific
+                        ? (_degMode ? 'DEG' : 'RAD')
+                        : null,
+                  );
+                  final keypad = Keypad(
+                    controller: _expressionController,
+                    isCalculator: true,
+                    compactRows: compactStack,
+                    showScientific: _showScientific,
+                    degMode: _degMode,
+                    justEvaluated: () => _justEvaluated,
+                    onDegToggle: _toggleDeg,
+                    onChanged: _edited,
+                    onPressed: _equals,
+                    onClear: () {
+                      setState(() {
+                        _tape.clear();
+                        _editing = null;
+                      });
+                      _triggerActionGlide(
+                        _ActionGlideKind.clear,
+                        anchor: const Offset(0.5, 0.45),
+                        durationMs: 740,
+                      );
+                    },
+                  );
+
+                  if (horizontal && !compactStack) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: display),
+                        SizedBox(
+                          width: box.maxWidth * (_showScientific ? 0.7 : 0.5),
+                          child: keypad,
+                        ),
+                      ],
+                    );
+                  }
+
+                  final displayHeight = compactStack
+                      ? _compactDisplayHeight
+                      : _minDisplayHeight;
+                  return Column(
+                    children: [
+                      Expanded(child: display),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: math.max(0, box.maxHeight - displayHeight),
+                        ),
+                        child: keypad,
+                      ),
+                    ],
                   );
                 },
-              );
-
-              Widget content;
-              if (horizontal && !compactStack) {
-                content = Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: display),
-                    SizedBox(
-                      width: box.maxWidth * (_showScientific ? 0.7 : 0.5),
-                      child: keypad,
-                    ),
-                  ],
-                );
-              } else {
-                final displayHeight = compactStack
-                    ? _compactDisplayHeight
-                    : _minDisplayHeight;
-                content = Column(
-                  children: [
-                    Expanded(child: display),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: math.max(0, box.maxHeight - displayHeight),
-                      ),
-                      child: keypad,
-                    ),
-                  ],
-                );
-              }
-
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  content,
-                  IgnorePointer(
-                    child: _ActionGlowGlideOverlay(
-                      controller: _actionGlowController,
-                      kind: _lastGlideKind,
-                      anchor: _glideAnchor,
-                    ),
-                  ),
-                ],
-              );
-            },
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// Renders a wide, smooth lighter-accent glow and a silky gliding action sheen
-/// across the calculator surface on actions.
+/// Renders a continuous full-screen accent glow (top bar through display) plus
+/// a smooth gliding action sheen on key/mode actions.
 class _ActionGlowGlideOverlay extends StatelessWidget {
   const _ActionGlowGlideOverlay({
     required this.controller,
@@ -324,7 +325,7 @@ class _ActionGlowGlideOverlay extends StatelessWidget {
     final palette = Palette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Lighter tint of the active accent so the wide glow stays soft and airy.
+    // Lighter tint of the active accent for a soft, airy liquid-glass glow.
     final lightAccent = Color.lerp(
       palette.accent,
       Colors.white,
@@ -335,75 +336,68 @@ class _ActionGlowGlideOverlay extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final rawT = controller.value.clamp(0.0, 1.0);
-        if (rawT <= 0.001 || rawT >= 0.999) {
-          return const SizedBox.shrink();
-        }
+        final pulse = (rawT > 0.001 && rawT < 0.999)
+            ? Curves.easeInOutCubic.transform(
+                math.sin(rawT * math.pi).clamp(0.0, 1.0),
+              )
+            : 0.0;
 
-        // Smooth bell curve: gentle rise, broad peak, silky fade-out.
-        final smoothEnvelope = Curves.easeInOutCubic.transform(
-          math.sin(rawT * math.pi).clamp(0.0, 1.0),
-        );
-
-        // Smooth gliding progress for the wide light band.
         final glideT = Curves.easeInOutQuart.transform(rawT);
 
-        // Anchor glides gently toward the opposite/result region during action.
         final targetAnchor = switch (kind) {
-          _ActionGlideKind.evaluate => const Offset(0.35, 0.28),
-          _ActionGlideKind.scientific => const Offset(0.35, 0.62),
-          _ActionGlideKind.angleUnit => const Offset(0.65, 0.28),
-          _ActionGlideKind.tape => const Offset(0.55, 0.42),
-          _ActionGlideKind.clear => const Offset(0.50, 0.68),
+          _ActionGlideKind.evaluate => const Offset(0.45, 0.24),
+          _ActionGlideKind.scientific => const Offset(0.40, 0.42),
+          _ActionGlideKind.angleUnit => const Offset(0.55, 0.22),
+          _ActionGlideKind.tape => const Offset(0.48, 0.30),
+          _ActionGlideKind.clear => const Offset(0.50, 0.40),
         };
 
         final currentCenter = Offset.lerp(anchor, targetAnchor, glideT)!;
-        final alignX = (currentCenter.dx * 2.0 - 1.0).clamp(-1.2, 1.2);
-        final alignY = (currentCenter.dy * 2.0 - 1.0).clamp(-1.2, 1.2);
+        final alignX = (currentCenter.dx * 2.0 - 1.0).clamp(-1.1, 1.1);
+        // Kept higher so the glow spans the top bar + upper display seamlessly.
+        final alignY = (currentCenter.dy * 1.4 - 0.85).clamp(-1.1, 0.4);
 
-        // Much wider radial & linear span for a broad, unmistakable glow.
-        final wideGlowAlpha = smoothEnvelope * (isDark ? 0.28 : 0.20);
-        final midGlowAlpha = smoothEnvelope * (isDark ? 0.15 : 0.11);
-
-        // Gliding horizontal/diagonal band position (-1.35 -> +1.35)
-        final bandPos = (glideT * 2.7) - 1.35;
-        final bandAlpha = smoothEnvelope * (isDark ? 0.18 : 0.13);
+        final baseAlpha = isDark ? 0.14 : 0.10;
+        final burstAlpha = pulse * (isDark ? 0.22 : 0.16);
+        final bandPos = (glideT * 2.4) - 1.2;
+        final bandAlpha = pulse * (isDark ? 0.16 : 0.12);
 
         return Stack(
           fit: StackFit.expand,
           children: [
-            // Wide, soft lighter-accent radial glow
+            // Full-screen upper-to-mid glow covering top bar & display seamlessly
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
                   center: Alignment(alignX, alignY),
-                  radius: 1.55,
+                  radius: 1.75,
                   colors: [
-                    lightAccent.withValues(alpha: wideGlowAlpha),
-                    lightAccent.withValues(alpha: midGlowAlpha),
-                    lightAccent.withValues(alpha: midGlowAlpha * 0.35),
+                    lightAccent.withValues(alpha: baseAlpha + burstAlpha),
+                    lightAccent.withValues(alpha: (baseAlpha + burstAlpha) * 0.52),
+                    lightAccent.withValues(alpha: baseAlpha * 0.22),
                     Colors.transparent,
                   ],
-                  stops: const [0.0, 0.38, 0.72, 1.0],
+                  stops: const [0.0, 0.36, 0.68, 1.0],
                 ),
               ),
             ),
-            // Smooth gliding wide sheen band across the screen
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment(bandPos - 0.95, -0.45),
-                  end: Alignment(bandPos + 0.95, 0.45),
-                  colors: [
-                    Colors.transparent,
-                    lightAccent.withValues(alpha: bandAlpha * 0.45),
-                    lightAccent.withValues(alpha: bandAlpha),
-                    lightAccent.withValues(alpha: bandAlpha * 0.45),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+            if (pulse > 0.001)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment(bandPos - 0.9, -0.55),
+                    end: Alignment(bandPos + 0.9, 0.35),
+                    colors: [
+                      Colors.transparent,
+                      lightAccent.withValues(alpha: bandAlpha * 0.45),
+                      lightAccent.withValues(alpha: bandAlpha),
+                      lightAccent.withValues(alpha: bandAlpha * 0.45),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
